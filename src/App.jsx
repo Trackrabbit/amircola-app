@@ -764,8 +764,8 @@ export default function App() {
           </div>
         )}
 
-        {/* ── Manager Tab ── */}
-        {tab === "manager" && session.role === "manager" && (
+        {/* ── House Manager Tab ── */}
+        {tab === "manager" && session.role === "house manager" && (
           <div className="space-y-4">
             <form
               onSubmit={handleAddHardcodedTask}
@@ -843,7 +843,7 @@ export default function App() {
                   className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm"
                 >
                   <option value="resident">Resident</option>
-                  <option value="manager">Manager</option>
+                  <option value="house manager">House Manager</option>
                 </select>
               </div>
               <select
@@ -925,8 +925,8 @@ export default function App() {
             { id: "history", label: "History" },
             { id: "resources", label: "Resources" },
             { id: "jobs", label: "Jobs" },
-            ...(session.role === "manager"
-              ? [{ id: "manager", label: "Manager" }]
+            ...(session.role === "house manager"
+              ? [{ id: "manager", label: "House Manager" }]
               : []),
           ].map((item) => (
             <button
