@@ -29,6 +29,13 @@ const getLaundryDay = (roomBed) => {
 const canManage = (role) =>
   role === "house manager" || role === "administrator";
 
+const formatResidentOption = (r) => {
+  const parts = [];
+  if (r.role === "administrator") parts.push("(Administrator)");
+  if (r.room_bed) parts.push(`(${r.room_bed})`);
+  return `${r.name}${parts.length ? ` ${parts.join(" ")}` : ""}`;
+};
+
 // Dynamic tasks that automatically appear on specific days of the week
 const DYNAMIC_TASKS_BY_DAY = {
   Tuesday: [
@@ -473,8 +480,7 @@ export default function App() {
                 </option>
                 {residents.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.name}
-                    {r.room_bed ? ` (${r.room_bed})` : ""}
+                    {formatResidentOption(r)}
                   </option>
                 ))}
               </select>
@@ -769,6 +775,7 @@ export default function App() {
                 {residents.map((r) => (
                   <option key={r.id} value={String(r.id)}>
                     {r.name}
+                    {r.role === "administrator" ? " (Administrator)" : ""}
                   </option>
                 ))}
               </select>
