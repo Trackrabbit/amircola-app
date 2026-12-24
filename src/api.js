@@ -42,6 +42,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  uncompleteTask: (payload) =>
+    request("/complete", {
+      method: "DELETE",
+      body: JSON.stringify(payload),
+    }),
   getHistory: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return request(`/history${qs ? `?${qs}` : ""}`);

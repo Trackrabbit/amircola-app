@@ -276,21 +276,28 @@ export default function App() {
     const cleanTitle = title.trim();
     if (!session || !cleanTitle || submittingTask) return;
 
-    if (myDoneTodayTitles.has(cleanTitle.toLowerCase())) {
-      showToast(`Already logged "${cleanTitle}" today`);
-      return;
-    }
+    const key = cleanTitle.toLowerCase();
+    const isAlreadyDone = myDoneTodayTitles.has(key);
 
     setError("");
-    setSubmittingTask(cleanTitle.toLowerCase());
+    setSubmittingTask(key);
     try {
-      await api.completeTask({
-        resident_id: session.id,
-        task_title: cleanTitle,
-        completed_date: todayISO(),
-      });
-      setCustomTask("");
-      showToast(`Logged: ${cleanTitle}`);
+      if (isAlreadyDone) {
+        await api.uncompleteTask({
+          resident_id: session.id,
+          task_title: cleanTitle,
+          completed_date: todayISO(),
+        });
+        showToast(`Unchecked: ${cleanTitle}`);
+      } else {
+        await api.completeTask({
+          resident_id: session.id,
+          task_title: cleanTitle,
+          completed_date: todayISO(),
+        });
+        setCustomTask("");
+        showToast(`Logged: ${cleanTitle}`);
+      }
       const histData = await api.getHistory({ limit: 200 });
       setHistory(histData.history || []);
     } catch (err) {
@@ -403,9 +410,16 @@ export default function App() {
   };
 
   const filteredHistory = useMemo(() => {
+    if (!session) return [];
+    // Regular residents only see their own completed tasks
+    if (!canManage(session.role)) {
+      return history.filter(
+        (h) => Number(h.resident_id) === Number(session.id)
+      );
+    }
     if (!historyFilter) return history;
     return history.filter((h) => String(h.resident_id) === historyFilter);
-  }, [history, historyFilter]);
+  }, [history, historyFilter, session]);
 
   // ── Login Screen ──────────────────────────────────────────────
   if (!session) {
@@ -687,11 +701,11 @@ export default function App() {
                   <button
                     key={task.id}
                     type="button"
-                    disabled={doneByMeToday || isSubmitting}
+                    disabled={isSubmitting}
                     onClick={() => handleComplete(task.title)}
                     className={`w-full text-left rounded-2xl border p-4 flex items-center justify-between gap-3 transition ${
                       doneByMeToday
-                        ? "bg-emerald-500/10 border-emerald-500/30 cursor-default"
+                        ? "bg-emerald-500/10 border-emerald-500/30 hover:border-emerald-400/50 active:scale-[0.99]"
                         : isSubmitting
                         ? "bg-slate-900 border-slate-700 opacity-70 cursor-wait"
                         : task.isDynamic
@@ -710,7 +724,7 @@ export default function App() {
                       </div>
                       {doneByMeToday && (
                         <p className="text-xs text-emerald-400 mt-0.5">
-                          Completed today
+                          Completed today · Tap to undo
                         </p>
                       )}
                     </div>
@@ -745,18 +759,20 @@ export default function App() {
         {/* ── History Tab ── */}
         {tab === "history" && (
           <div className="space-y-3">
-            <select
-              value={historyFilter}
-              onChange={(e) => setHistoryFilter(e.target.value)}
-              className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-500"
-            >
-              <option value="">All Residents</option>
-              {residents.map((r) => (
-                <option key={r.id} value={String(r.id)}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+            {canManage(session.role) && (
+              <select
+                value={historyFilter}
+                onChange={(e) => setHistoryFilter(e.target.value)}
+                className="w-full rounded-xl bg-slate-900 border border-slate-800 px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-500"
+              >
+                <option value="">All Residents</option>
+                {residents.map((r) => (
+                  <option key={r.id} value={String(r.id)}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <div className="space-y-2">
               {filteredHistory.map((item) => (
