@@ -26,6 +26,9 @@ const getLaundryDay = (roomBed) => {
   return LAUNDRY_SCHEDULE[roomBed.toUpperCase()] || null;
 };
 
+const canManage = (role) =>
+  role === "house manager" || role === "administrator";
+
 // Dynamic tasks that automatically appear on specific days of the week
 const DYNAMIC_TASKS_BY_DAY = {
   Tuesday: [
@@ -59,17 +62,13 @@ const DEKALB_RESOURCES = [
     name: "DeKalb County State Court Probation Department",
     description:
       "556 N. McDonough St., Decatur, GA 30030. Mon–Fri, 8:00 AM – 5:00 PM (Court & Intake Only).",
-    phones: [
-      { label: "Main Office", number: "404-371-2822" },
-    ],
+    phones: [{ label: "Main Office", number: "404-371-2822" }],
   },
   {
     name: "Georgia Dept. of Community Supervision (DCS) – DeKalb",
     description:
       "Felony probation/parole supervision. Mon–Fri, 8:00 AM – 5:00 PM.",
-    phones: [
-      { label: "Primary", number: "678-783-4337" },
-    ],
+    phones: [{ label: "Primary", number: "678-783-4337" }],
   },
   {
     name: "DeKalb County Sheriff's Office Headquarters",
@@ -136,9 +135,11 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [submittingTask, setSubmittingTask] = useState("");
 
-  // Login state
+  // Login & forced PIN change state
   const [selectedResidentId, setSelectedResidentId] = useState("");
   const [pin, setPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
 
   // App UI state
   const [tab, setTab] = useState("tasks"); // tasks | history | resources | jobs | manager
@@ -146,7 +147,6 @@ export default function App() {
   const [historyFilter, setHistoryFilter] = useState("");
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newResidentName, setNewResidentName] = useState("");
-  const [newResidentPin, setNewResidentPin] = useState("");
   const [newResidentRole, setNewResidentRole] = useState("resident");
   const [newResidentRoomBed, setNewResidentRoomBed] = useState("");
 
@@ -195,9 +195,60 @@ export default function App() {
     }
   };
 
+  const handleChangePin = async (e) => {
+    e.preventDefault();
+    setError("");
+    if (newPin.length !== 4 || confirmPin.length !== 4) {
+      setError("Enter and confirm a 4-digit PIN.");
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setError("PINs do not match.");
+      return;
+    }
+    try {
+      await api.changePin(session.id, newPin);
+      const updatedSession = { ...session, must_change_pin: 0 };
+      setSession(updatedSession);
+      localStorage.setItem(SESSION_KEY, JSON.stringify(updatedSession));
+      setNewPin("");
+      setConfirmPin("");
+      showToast("Your new PIN has been saved.");
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleResetPin = async (resident) => {
+    const defaultPin = canManage(resident.role) ? "0000" : "1234";
+    if (
+      !window.confirm(
+        `Reset ${resident.name}'s PIN back to default (${defaultPin})? They will be prompted to create a new PIN on next login.`
+      )
+    ) {
+      return;
+    }
+    setError("");
+    try {
+      await api.resetPin(resident.id);
+      showToast(`Reset ${resident.name}'s PIN to ${defaultPin}`);
+      const resData = await api.getResidents();
+      setResidents(resData.residents || []);
+      if (session && session.id === resident.id) {
+        const updatedSession = { ...session, must_change_pin: 1 };
+        setSession(updatedSession);
+        localStorage.setItem(SESSION_KEY, JSON.stringify(updatedSession));
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const handleLogout = () => {
     setSession(null);
     localStorage.removeItem(SESSION_KEY);
+    setNewPin("");
+    setConfirmPin("");
     setTab("tasks");
   };
 
@@ -285,22 +336,20 @@ export default function App() {
 
   const handleAddResident = async (e) => {
     e.preventDefault();
-    if (!newResidentName.trim() || newResidentPin.length !== 4) {
-      setError("Name and 4-digit PIN are required.");
+    if (!newResidentName.trim()) {
+      setError("Resident name is required.");
       return;
     }
     setError("");
     try {
-      await api.addResident({
+      const created = await api.addResident({
         name: newResidentName.trim(),
-        pin: newResidentPin,
         role: newResidentRole,
         room_bed: newResidentRoomBed || null,
       });
       setNewResidentName("");
-      setNewResidentPin("");
       setNewResidentRoomBed("");
-      showToast("Added resident");
+      showToast(`Added ${created.name} (default PIN: ${created.default_pin})`);
       const resData = await api.getResidents();
       setResidents(resData.residents || []);
     } catch (err) {
@@ -437,6 +486,79 @@ export default function App() {
               className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-semibold py-3 text-sm transition"
             >
               Sign In
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Force PIN Change Screen (First Login or After Reset) ──────
+  if (Number(session.must_change_pin) === 1) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+          <div>
+            <h1 className="text-lg font-semibold leading-tight">
+              Set Your New PIN
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
+              Hi {session.name}, please create a personal 4-digit PIN before
+              continuing.
+            </p>
+          </div>
+
+          {error && (
+            <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 px-3 py-2 text-sm">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleChangePin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                New 4-Digit PIN
+              </label>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="••••"
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
+                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-3 text-center tracking-[0.5em] text-lg focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">
+                Confirm New PIN
+              </label>
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="••••"
+                value={confirmPin}
+                onChange={(e) =>
+                  setConfirmPin(e.target.value.replace(/\D/g, ""))
+                }
+                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-3 text-center tracking-[0.5em] text-lg focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-3 text-sm transition"
+            >
+              Save New PIN
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 py-2.5 text-xs"
+            >
+              Sign Out
             </button>
           </form>
         </div>
@@ -764,8 +886,8 @@ export default function App() {
           </div>
         )}
 
-        {/* ── House Manager Tab ── */}
-        {tab === "manager" && session.role === "house manager" && (
+        {/* ── House Manager / Administrator Tab ── */}
+        {tab === "manager" && canManage(session.role) && (
           <div className="space-y-4">
             <form
               onSubmit={handleAddHardcodedTask}
@@ -825,27 +947,19 @@ export default function App() {
                 placeholder="Resident name"
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-500"
               />
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={newResidentPin}
-                  onChange={(e) =>
-                    setNewResidentPin(e.target.value.replace(/\D/g, ""))
-                  }
-                  placeholder="4-digit PIN"
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-emerald-500"
-                />
-                <select
-                  value={newResidentRole}
-                  onChange={(e) => setNewResidentRole(e.target.value)}
-                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm"
-                >
-                  <option value="resident">Resident</option>
-                  <option value="house manager">House Manager</option>
-                </select>
-              </div>
+              <select
+                value={newResidentRole}
+                onChange={(e) => setNewResidentRole(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-sm"
+              >
+                <option value="resident">Resident (default PIN: 1234)</option>
+                <option value="house manager">
+                  House Manager (default PIN: 0000)
+                </option>
+                <option value="administrator">
+                  Administrator (default PIN: 0000)
+                </option>
+              </select>
               <select
                 value={newResidentRoomBed}
                 onChange={(e) => setNewResidentRoomBed(e.target.value)}
@@ -872,7 +986,7 @@ export default function App() {
                 {residents.map((r) => (
                   <div
                     key={r.id}
-                    className="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5"
+                    className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{r.name}</p>
@@ -883,7 +997,7 @@ export default function App() {
                           : ""}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
                       <select
                         value={r.room_bed || ""}
                         onChange={(e) => handleUpdateRoomBed(r, e.target.value)}
@@ -897,6 +1011,13 @@ export default function App() {
                           </option>
                         ))}
                       </select>
+                      <button
+                        type="button"
+                        onClick={() => handleResetPin(r)}
+                        className="text-xs font-medium text-amber-300 hover:text-amber-200 border border-amber-500/30 bg-amber-500/10 rounded-lg px-2.5 py-1.5"
+                      >
+                        Reset PIN
+                      </button>
                       {r.id !== session.id ? (
                         <button
                           type="button"
@@ -925,7 +1046,7 @@ export default function App() {
             { id: "history", label: "History" },
             { id: "resources", label: "Resources" },
             { id: "jobs", label: "Jobs" },
-            ...(session.role === "house manager"
+            ...(canManage(session.role)
               ? [{ id: "manager", label: "House Manager" }]
               : []),
           ].map((item) => (

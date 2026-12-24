@@ -18,6 +18,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ resident_id, pin }),
     }),
+  changePin: (resident_id, new_pin) =>
+    request("/change-pin", {
+      method: "POST",
+      body: JSON.stringify({ resident_id, new_pin }),
+    }),
+  resetPin: (id) =>
+    request(`/residents/${id}/reset-pin`, {
+      method: "POST",
+    }),
   getTasks: () => request("/tasks"),
   addTask: (title) =>
     request("/tasks", {
