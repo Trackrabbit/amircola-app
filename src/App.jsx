@@ -168,7 +168,7 @@ export default function App() {
     try {
       const [resData, taskData, histData] = await Promise.all([
         api.getResidents(),
-        api.getTasks(),
+        api.getTasks({ include_inactive: 1 }),
         api.getHistory({ limit: 200 }),
       ]);
       setResidents(resData.residents || []);
@@ -259,58 +259,88 @@ export default function App() {
     setTab("tasks");
   };
 
-  const myDoneTodayTitles = useMemo(() => {
-    if (!session) return new Set();
+  const activeTasks = useMemo(
+    () => tasks.filter((t) => Number(t.active) === 1),
+    [tasks]
+  );
+
+  const inactiveTasks = useMemo(
+    () => tasks.filter((t) => Number(t.active) !== 1),
+    [tasks]
+  );
+
+  const myDoneTodayItems = useMemo(() => {
+    if (!session) return [];
     const today = todayISO();
-    return new Set(
-      history
-        .filter(
-          (h) =>
-            h.completed_date === today &&
-            Number(h.resident_id) === Number(session.id)
-        )
-        .map((h) => h.task_title.toLowerCase())
+    return history.filter(
+      (h) =>
+        h.completed_date === today &&
+        Number(h.resident_id) === Number(session.id)
     );
   }, [history, session]);
 
-  const todaysTasks = useMemo(() => {
+  const myDoneTodayTitles = useMemo(() => {
+    return new Set(myDoneTodayItems.map((h) => h.task_title.toLowerCase()));
+  }, [myDoneTodayItems]);
+
+  const todoTasksToday = useMemo(() => {
     const weekday = todayWeekday();
     const dynamicToday = DYNAMIC_TASKS_BY_DAY[weekday] || [];
-    return [...dynamicToday, ...tasks];
-  }, [tasks]);
+    const combined = [...dynamicToday, ...activeTasks];
+    return combined.filter(
+      (task) => !myDoneTodayTitles.has(task.title.toLowerCase())
+    );
+  }, [activeTasks, myDoneTodayTitles]);
 
   const handleComplete = async (title) => {
     const cleanTitle = title.trim();
     if (!session || !cleanTitle || submittingTask) return;
 
     const key = cleanTitle.toLowerCase();
-    const isAlreadyDone = myDoneTodayTitles.has(key);
+    if (myDoneTodayTitles.has(key)) {
+      showToast(`"${cleanTitle}" is already in Completed Today`);
+      return;
+    }
 
     setError("");
     setSubmittingTask(key);
     try {
-      if (isAlreadyDone) {
-        await api.uncompleteTask({
-          resident_id: session.id,
-          task_title: cleanTitle,
-          completed_date: todayISO(),
-        });
-        showToast(`Unchecked: ${cleanTitle}`);
-      } else {
-        await api.completeTask({
-          resident_id: session.id,
-          task_title: cleanTitle,
-          completed_date: todayISO(),
-        });
-        setCustomTask("");
-        showToast(`Logged: ${cleanTitle}`);
-      }
+      await api.completeTask({
+        resident_id: session.id,
+        task_title: cleanTitle,
+        completed_date: todayISO(),
+      });
+      setCustomTask("");
+      showToast(`Moved to Completed: ${cleanTitle}`);
       const histData = await api.getHistory({ limit: 200 });
       setHistory(histData.history || []);
     } catch (err) {
       setError(err.message);
     } finally {
       setSubmittingTask("");
+    }
+  };
+
+  const handleMoveOutOfHistory = async (item) => {
+    if (item.completed_date !== todayISO()) return;
+
+    const confirmed = window.confirm(
+      `Move "${item.task_title}" out of today's history and back to your active task list?`
+    );
+    if (!confirmed) return;
+
+    setError("");
+    try {
+      await api.uncompleteTask({
+        resident_id: item.resident_id,
+        task_title: item.task_title,
+        completed_date: item.completed_date,
+      });
+      showToast(`Moved back to tasks: ${item.task_title}`);
+      const histData = await api.getHistory({ limit: 200 });
+      setHistory(histData.history || []);
+    } catch (err) {
+      setError(err.message);
     }
   };
 
@@ -322,26 +352,29 @@ export default function App() {
       await api.addTask(newTaskTitle.trim());
       setNewTaskTitle("");
       showToast("Added house task");
-      const taskData = await api.getTasks();
+      const taskData = await api.getTasks({ include_inactive: 1 });
       setTasks(taskData.tasks || []);
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const handleDeleteTask = async (task) => {
+  const handleToggleTaskActive = async (task) => {
+    const isActive = Number(task.active) === 1;
+    const actionLabel = isActive ? "Deactivate" : "Reactivate";
     if (
+      isActive &&
       !window.confirm(
-        `Remove "${task.title}" from the hardcoded house tasks? Past history will be kept.`
+        `Deactivate "${task.title}"? It will be hidden from the daily list while keeping all past history.`
       )
     ) {
       return;
     }
     setError("");
     try {
-      await api.deleteTask(task.id);
-      showToast(`Removed task: ${task.title}`);
-      const taskData = await api.getTasks();
+      await api.updateTask(task.id, { active: isActive ? 0 : 1 });
+      showToast(`${actionLabel}d: ${task.title}`);
+      const taskData = await api.getTasks({ include_inactive: 1 });
       setTasks(taskData.tasks || []);
     } catch (err) {
       setError(err.message);
@@ -418,7 +451,6 @@ export default function App() {
 
   const filteredHistory = useMemo(() => {
     if (!session) return [];
-    // Regular residents only see their own completed tasks
     if (!canManage(session.role)) {
       return history.filter(
         (h) => Number(h.resident_id) === Number(session.id)
@@ -513,7 +545,7 @@ export default function App() {
     );
   }
 
-  // ── Force PIN Change Screen (First Login or After Reset) ──────
+  // ── Force PIN Change Screen ───────────────────────────────────
   if (Number(session.must_change_pin) === 1) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
@@ -692,16 +724,19 @@ export default function App() {
               </button>
             </form>
 
+            {/* To Do Today */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                   House Tasks · {todayWeekday()} ({todayISO()})
                 </h2>
+                <span className="text-xs text-slate-500">
+                  {todoTasksToday.length} left
+                </span>
               </div>
 
-              {todaysTasks.map((task) => {
+              {todoTasksToday.map((task) => {
                 const key = task.title.toLowerCase();
-                const doneByMeToday = myDoneTodayTitles.has(key);
                 const isSubmitting = submittingTask === key;
                 return (
                   <button
@@ -710,9 +745,7 @@ export default function App() {
                     disabled={isSubmitting}
                     onClick={() => handleComplete(task.title)}
                     className={`w-full text-left rounded-2xl border p-4 flex items-center justify-between gap-3 transition ${
-                      doneByMeToday
-                        ? "bg-emerald-500/10 border-emerald-500/30 hover:border-emerald-400/50 active:scale-[0.99]"
-                        : isSubmitting
+                      isSubmitting
                         ? "bg-slate-900 border-slate-700 opacity-70 cursor-wait"
                         : task.isDynamic
                         ? "bg-amber-500/10 border-amber-500/30 hover:border-amber-400/50 active:scale-[0.99]"
@@ -722,25 +755,14 @@ export default function App() {
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-medium">{task.title}</span>
-                        {task.isDynamic && !doneByMeToday && (
+                        {task.isDynamic && (
                           <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
                             {todayWeekday()} Task
                           </span>
                         )}
                       </div>
-                      {doneByMeToday && (
-                        <p className="text-xs text-emerald-400 mt-0.5">
-                          Completed today · Tap to undo
-                        </p>
-                      )}
                     </div>
-                    <span
-                      className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center border ${
-                        doneByMeToday
-                          ? "bg-emerald-500 border-emerald-500 text-slate-950"
-                          : "border-slate-700 text-slate-500"
-                      }`}
-                    >
+                    <span className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center border border-slate-700 text-slate-500">
                       <svg
                         className="w-4 h-4"
                         fill="none"
@@ -758,7 +780,58 @@ export default function App() {
                   </button>
                 );
               })}
+
+              {todoTasksToday.length === 0 && (
+                <p className="text-center text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl py-4">
+                  All tasks for today are complete!
+                </p>
+              )}
             </div>
+
+            {/* Completed Today */}
+            {myDoneTodayItems.length > 0 && (
+              <div className="space-y-2.5 pt-2">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                    Completed Today ({myDoneTodayItems.length})
+                  </h2>
+                  <span className="text-[11px] text-slate-500">
+                    Undo in History
+                  </span>
+                </div>
+
+                {myDoneTodayItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="w-full rounded-2xl border bg-emerald-500/10 border-emerald-500/30 p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-emerald-100 line-through decoration-emerald-400/60">
+                        {item.task_title}
+                      </p>
+                      <p className="text-xs text-emerald-400/80 mt-0.5">
+                        Completed today
+                      </p>
+                    </div>
+                    <span className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center bg-emerald-500 border border-emerald-500 text-slate-950">
+                      <svg
+                        className="w-4 h-4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="m5 13 4 4L19 7"
+                        />
+                      </svg>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -781,23 +854,57 @@ export default function App() {
               </select>
             )}
 
+            <p className="text-xs text-slate-400 px-1">
+              Tap a task from today ({todayISO()}) to move it out of history and
+              back to your active list.
+            </p>
+
             <div className="space-y-2">
-              {filteredHistory.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-start justify-between gap-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{item.task_title}</p>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      {item.resident_name}
-                    </p>
+              {filteredHistory.map((item) => {
+                const isToday = item.completed_date === todayISO();
+                if (isToday) {
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleMoveOutOfHistory(item)}
+                      className="w-full text-left bg-slate-900 border border-emerald-500/30 hover:border-amber-400/50 rounded-2xl p-3.5 flex items-start justify-between gap-3 transition active:scale-[0.99]"
+                    >
+                      <div>
+                        <p className="text-sm font-medium">{item.task_title}</p>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          {item.resident_name} ·{" "}
+                          <span className="text-amber-300">
+                            Tap to move out of history
+                          </span>
+                        </p>
+                      </div>
+                      <span className="text-xs text-emerald-400 whitespace-nowrap font-medium">
+                        Today
+                      </span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={item.id}
+                    className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3.5 flex items-start justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-slate-300">
+                        {item.task_title}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {item.resident_name}
+                      </p>
+                    </div>
+                    <span className="text-xs text-slate-500 whitespace-nowrap">
+                      {item.completed_date}
+                    </span>
                   </div>
-                  <span className="text-xs text-slate-500 whitespace-nowrap">
-                    {item.completed_date}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
               {filteredHistory.length === 0 && (
                 <p className="text-center text-sm text-slate-500 py-8">
                   No tasks logged yet.
@@ -916,7 +1023,7 @@ export default function App() {
               onSubmit={handleAddHardcodedTask}
               className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3"
             >
-              <h2 className="text-sm font-semibold">Add Hardcoded House Task</h2>
+              <h2 className="text-sm font-semibold">Add House Task</h2>
               <input
                 type="text"
                 value={newTaskTitle}
@@ -933,9 +1040,13 @@ export default function App() {
             </form>
 
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-              <h2 className="text-sm font-semibold">Manage House Tasks</h2>
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">
+                  Active House Tasks ({activeTasks.length})
+                </h2>
+              </div>
               <div className="space-y-2">
-                {tasks.map((t) => (
+                {activeTasks.map((t) => (
                   <div
                     key={t.id}
                     className="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5"
@@ -943,20 +1054,51 @@ export default function App() {
                     <p className="text-sm font-medium">{t.title}</p>
                     <button
                       type="button"
-                      onClick={() => handleDeleteTask(t)}
-                      className="shrink-0 text-xs font-medium text-rose-400 hover:text-rose-300 border border-rose-500/30 bg-rose-500/10 rounded-lg px-2.5 py-1.5"
+                      onClick={() => handleToggleTaskActive(t)}
+                      className="shrink-0 text-xs font-medium text-amber-300 hover:text-amber-200 border border-amber-500/30 bg-amber-500/10 rounded-lg px-2.5 py-1.5"
                     >
-                      Remove
+                      Deactivate
                     </button>
                   </div>
                 ))}
-                {tasks.length === 0 && (
+                {activeTasks.length === 0 && (
                   <p className="text-xs text-slate-500">
                     No active house tasks.
                   </p>
                 )}
               </div>
             </div>
+
+            {inactiveTasks.length > 0 && (
+              <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <h2 className="text-sm font-semibold text-slate-400">
+                  Inactive Tasks ({inactiveTasks.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Deactivated tasks are hidden from the daily list but keep all
+                  past history.
+                </p>
+                <div className="space-y-2">
+                  {inactiveTasks.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between gap-3 bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2.5"
+                    >
+                      <p className="text-sm text-slate-400 line-through">
+                        {t.title}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTaskActive(t)}
+                        className="shrink-0 text-xs font-medium text-emerald-300 hover:text-emerald-200 border border-emerald-500/30 bg-emerald-500/10 rounded-lg px-2.5 py-1.5"
+                      >
+                        Reactivate
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <form
               onSubmit={handleAddResident}

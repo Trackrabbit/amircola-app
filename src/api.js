@@ -27,11 +27,19 @@ export const api = {
     request(`/residents/${id}/reset-pin`, {
       method: "POST",
     }),
-  getTasks: () => request("/tasks"),
+  getTasks: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/tasks${qs ? `?${qs}` : ""}`);
+  },
   addTask: (title) =>
     request("/tasks", {
       method: "POST",
       body: JSON.stringify({ title }),
+    }),
+  updateTask: (id, payload) =>
+    request(`/tasks/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
   deleteTask: (id) =>
     request(`/tasks/${id}`, {
