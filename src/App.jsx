@@ -246,6 +246,15 @@ const JOB_TIPS = [
 
 const JOB_RESOURCES = [
   {
+    name: "Adecco Staffing",
+    description:
+      "Nationwide staffing and temp-to-hire agency with warehouse, logistics, administrative, and light industrial placements.",
+    phone: null,
+    url: "https://www.adeccousa.com",
+    // Paste Adecco's og:image URL here if you want a banner shown at the top of the card
+    image: "https://www.adecco.com/en-us/-/media/project/adecco/r1/on_page/adecco-og-900x500/adecco-og-900x500_0011_gettyimages-2203403089.jpg",
+  },
+  {
     name: "Center for Employment Opportunities (CEO) – Atlanta",
     description:
       "Paid transitional work, job readiness, and placement for justice-impacted individuals. 261 Joseph E. Lowery Blvd, Atlanta, GA 30314. Mon–Fri, 8:30 AM – 4:30 PM.",
@@ -1184,33 +1193,45 @@ export default function App() {
               {JOB_RESOURCES.map((item) => (
                 <div
                   key={item.name}
-                  className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5"
+                  className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden"
                 >
-                  <div>
-                    <h3 className="text-sm font-semibold">{item.name}</h3>
-                    <p className="text-xs text-slate-400 mt-1">
-                      {item.description}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {item.phone && (
-                      <a
-                        href={`tel:${item.phone.replace(/[^0-9]/g, "")}`}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2 hover:bg-emerald-500/20 transition"
-                      >
-                        Call {item.phone}
-                      </a>
-                    )}
-                    {item.url && (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 hover:border-slate-500 transition"
-                      >
-                        Visit Website
-                      </a>
-                    )}
+                  {item.image && (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="w-full h-32 object-cover border-b border-slate-800"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  )}
+                  <div className="p-4 space-y-2.5">
+                    <div>
+                      <h3 className="text-sm font-semibold">{item.name}</h3>
+                      <p className="text-xs text-slate-400 mt-1">
+                        {item.description}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {item.phone && (
+                        <a
+                          href={`tel:${item.phone.replace(/[^0-9]/g, "")}`}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2 hover:bg-emerald-500/20 transition"
+                        >
+                          Call {item.phone}
+                        </a>
+                      )}
+                      {item.url && (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-200 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 hover:border-slate-500 transition"
+                        >
+                          Visit Website
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
