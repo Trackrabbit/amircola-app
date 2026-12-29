@@ -69,6 +69,141 @@ const REPEATABLE_TASKS = new Set([
 const isRepeatableTask = (title) =>
   REPEATABLE_TASKS.has(String(title || "").trim().toLowerCase());
 
+// Community Guidelines
+const COMMUNITY_GUIDELINES = [
+  {
+    title: "Cleanliness & House Chores",
+    rules: [
+      "Members must clean all common areas immediately after use.",
+      "Bathtubs must be cleaned after each use.",
+      "All appliances (e.g., coffee pots, air fryers) must be cleaned after each use.",
+      "Dining tables and kitchen counters must be wiped down after every meal.",
+      "Chore rotations are posted weekly, and all members must participate.",
+      "Missing a chore means swapping or covering another member’s next task.",
+      "Consistent failure to complete chores may result in termination of membership after warnings.",
+      "Communal items (e.g., toilet paper, cleaning supplies) that are stocked must be shared and split evenly.",
+    ],
+  },
+  {
+    title: "Common Areas",
+    rules: [
+      "Label all personal food and pantry items.",
+      "Respect shared furniture and spaces.",
+      "Sleeping is not permitted on couches or in common areas. Use your assigned bed/room only.",
+      "Do not use another member’s food or kitchen items without permission.",
+      "Kitchen use must be respectful and allow equal access for all.",
+      "Members must be appropriately dressed in common areas at all times (shirts and bottoms required).",
+    ],
+  },
+  {
+    title: "Bedrooms",
+    rules: [
+      "Members must wear underwear or appropriate sleepwear while sleeping.",
+      "Any food kept in bedrooms must be stored in sealed containers to prevent pests.",
+      "Sweep or vacuum immediately after eating in your room.",
+      "Keep noise levels reasonable; avoid loud music, TV, or calls late at night or early in the morning.",
+      "No incense, candles, or devices that create strong odors or fire hazards.",
+      "Keep personal items organized and avoid clutter or safety hazards.",
+      "Remove trash from your room regularly and place it in designated bins.",
+      "Do not paint, drill holes, or alter your bedroom without permission.",
+      "Empty beds are not for storage. You may not use another bed without approval.",
+      "Do not enter another member’s bedroom without permission.",
+    ],
+  },
+  {
+    title: "Bathrooms",
+    rules: [
+      "Bathrooms must remain clean at all times.",
+      "Paper towels are not to be used in place of toilet paper.",
+      "Bathroom doors must remain closed while in use.",
+    ],
+  },
+  {
+    title: "Respect & Conduct",
+    rules: [
+      "No romantic or flirtatious behavior is allowed between members or with staff. Violation will result in immediate termination of membership.",
+      "Political discussions and opinions should be kept private to avoid conflict.",
+      "All members are expected to maintain a respectful and inclusive environment.",
+    ],
+  },
+  {
+    title: "Internet Use",
+    rules: [
+      "Illegal content is strictly prohibited.",
+      "VPN use on house Wi-Fi is not allowed.",
+    ],
+  },
+  {
+    title: "Quiet Hours",
+    rules: [
+      "Quiet hours are 10:00 PM – 6:00 AM.",
+      "No loud music, disruptive noise, or activities that disturb others during this time.",
+    ],
+  },
+  {
+    title: "Appliances",
+    rules: [
+      "Laundry machines may only be used on assigned laundry days.",
+      "Bedding must be washed weekly.",
+      "Use all appliances with care and report malfunctions to the Program Director immediately.",
+    ],
+  },
+  {
+    title: "Damages & Liability",
+    rules: [
+      "Members are financially responsible for any damages caused by violating house rules.",
+    ],
+  },
+  {
+    title: "Cameras & Thermostat",
+    critical: true,
+    rules: [
+      "Tampering with security cameras or the thermostat is strictly prohibited. Any violation will result in immediate termination of membership.",
+    ],
+  },
+  {
+    title: "Guests",
+    critical: true,
+    rules: [
+      "No guests are allowed on the premises.",
+      "Social workers may visit only with 48 hours prior approval and must remain in designated common areas.",
+      "Guests are never allowed in bedrooms.",
+      "No overnight guests are permitted.",
+      "Violations will result in immediate termination of membership.",
+    ],
+  },
+  {
+    title: "Alcohol, Drugs, and Substances – Immediate Termination",
+    critical: true,
+    rules: [
+      "Alcohol and illegal drugs are prohibited.",
+      "Smoking/vaping is permitted only in the designated outdoor area.",
+      "Illegal activity of any kind is not tolerated.",
+      "Medications must be for personal use only. Do not share prescriptions or over-the-counter medications.",
+    ],
+  },
+  {
+    title: "Smoke Area",
+    rules: [
+      "Smoking is permitted only in the designated outdoor area at the back of the home.",
+      "Cigarette butts must be disposed of properly — not thrown in the yard.",
+    ],
+  },
+  {
+    title: "House Meetings & Events",
+    rules: [
+      "Attendance at house meetings and events is mandatory, unless prior approval is given by the Program Director.",
+    ],
+  },
+  {
+    title: "General Rules",
+    rules: [
+      "Do not allow unrecognized individuals into the home. If unsure, call the Program Coordinator before granting access.",
+      "Program rules are subject to change, and members will be notified of updates.",
+    ],
+  },
+];
+
 // DeKalb County compliance & reentry contacts
 const DEKALB_RESOURCES = [
   {
@@ -164,7 +299,7 @@ export default function App() {
   const [confirmPin, setConfirmPin] = useState("");
 
   // App UI state
-  const [tab, setTab] = useState("tasks"); // tasks | history | resources | jobs | manager
+  const [tab, setTab] = useState("tasks"); // tasks | history | guidelines | resources | jobs | manager
   const [customTask, setCustomTask] = useState("");
   const [historyFilter, setHistoryFilter] = useState("");
   const [newTaskTitle, setNewTaskTitle] = useState("");
@@ -943,6 +1078,44 @@ export default function App() {
           </div>
         )}
 
+        {/* ── Community Guidelines Tab ── */}
+        {tab === "guidelines" && (
+          <div className="space-y-3">
+            <div className="px-1">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Community Guidelines
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                AmirCola New Beginnings Second Chance, LLC
+              </p>
+            </div>
+
+            {COMMUNITY_GUIDELINES.map((section) => (
+              <div
+                key={section.title}
+                className={`rounded-2xl border p-4 space-y-2.5 ${
+                  section.critical
+                    ? "bg-rose-500/10 border-rose-500/30"
+                    : "bg-slate-900 border-slate-800"
+                }`}
+              >
+                <h3
+                  className={`text-sm font-semibold ${
+                    section.critical ? "text-rose-300" : "text-slate-100"
+                  }`}
+                >
+                  {section.title}
+                </h3>
+                <ul className="space-y-1.5 text-xs text-slate-300 leading-relaxed list-disc list-inside">
+                  {section.rules.map((rule) => (
+                    <li key={rule}>{rule}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* ── DeKalb County Resources Tab ── */}
         {tab === "resources" && (
           <div className="space-y-3">
@@ -1234,20 +1407,21 @@ export default function App() {
 
       {/* Bottom Mobile Navigation */}
       <nav className="fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur border-t border-slate-800">
-        <div className="max-w-lg mx-auto flex">
+        <div className="max-w-lg mx-auto flex overflow-x-auto">
           {[
             { id: "tasks", label: "Tasks" },
             { id: "history", label: "History" },
+            { id: "guidelines", label: "Guidelines" },
             { id: "resources", label: "Resources" },
             { id: "jobs", label: "Jobs" },
             ...(canManage(session.role)
-              ? [{ id: "manager", label: "House Manager" }]
+              ? [{ id: "manager", label: "Manager" }]
               : []),
           ].map((item) => (
             <button
               key={item.id}
               onClick={() => setTab(item.id)}
-              className={`flex-1 py-3.5 text-xs font-semibold transition ${
+              className={`flex-1 min-w-[68px] py-3.5 px-1.5 text-[11px] font-semibold whitespace-nowrap transition ${
                 tab === item.id
                   ? "text-emerald-400"
                   : "text-slate-400 hover:text-slate-200"
