@@ -54,6 +54,21 @@ const DYNAMIC_TASKS_BY_DAY = {
   ],
 };
 
+// Tasks that can be logged multiple times per day by the same or different residents
+const REPEATABLE_TASKS = new Set([
+  "take out kitchen & bathroom trash (as needed)",
+  "wipe down kitchen counters & stove",
+  "sweep & mop common areas",
+  "clean common areas",
+  "clean bathtub",
+  "clean appliances after use (coffee pot, air fryer)",
+  "wipe down dining table & kitchen counters",
+  "empty bedroom trash (as needed)",
+]);
+
+const isRepeatableTask = (title) =>
+  REPEATABLE_TASKS.has(String(title || "").trim().toLowerCase());
+
 // DeKalb County compliance & reentry contacts
 const DEKALB_RESOURCES = [
   {
@@ -288,7 +303,9 @@ export default function App() {
     const dynamicToday = DYNAMIC_TASKS_BY_DAY[weekday] || [];
     const combined = [...dynamicToday, ...activeTasks];
     return combined.filter(
-      (task) => !myDoneTodayTitles.has(task.title.toLowerCase())
+      (task) =>
+        isRepeatableTask(task.title) ||
+        !myDoneTodayTitles.has(task.title.toLowerCase())
     );
   }, [activeTasks, myDoneTodayTitles]);
 
@@ -297,7 +314,9 @@ export default function App() {
     if (!session || !cleanTitle || submittingTask) return;
 
     const key = cleanTitle.toLowerCase();
-    if (myDoneTodayTitles.has(key)) {
+    const repeatable = isRepeatableTask(cleanTitle);
+
+    if (!repeatable && myDoneTodayTitles.has(key)) {
       showToast(`"${cleanTitle}" is already in Completed Today`);
       return;
     }
@@ -311,7 +330,11 @@ export default function App() {
         completed_date: todayISO(),
       });
       setCustomTask("");
-      showToast(`Moved to Completed: ${cleanTitle}`);
+      showToast(
+        repeatable
+          ? `Logged again: ${cleanTitle}`
+          : `Moved to Completed: ${cleanTitle}`
+      );
       const histData = await api.getHistory({ limit: 200 });
       setHistory(histData.history || []);
     } catch (err) {
@@ -332,11 +355,12 @@ export default function App() {
     setError("");
     try {
       await api.uncompleteTask({
+        id: item.id,
         resident_id: item.resident_id,
         task_title: item.task_title,
         completed_date: item.completed_date,
       });
-      showToast(`Moved back to tasks: ${item.task_title}`);
+      showToast(`Removed from today's history: ${item.task_title}`);
       const histData = await api.getHistory({ limit: 200 });
       setHistory(histData.history || []);
     } catch (err) {
@@ -758,6 +782,11 @@ export default function App() {
                         {task.isDynamic && (
                           <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
                             {todayWeekday()} Task
+                          </span>
+                        )}
+                        {isRepeatableTask(task.title) && (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                            Repeatable
                           </span>
                         )}
                       </div>
