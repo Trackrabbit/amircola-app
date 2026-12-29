@@ -1,0 +1,30 @@
+{
+  "name": "AmirCola New Beginnings",
+  "short_name": "AmirCola",
+  "description": "Household task tracker, schedule, guidelines, and resources for AmirCola New Beginnings.",
+  "start_url": "/amircola-app/",
+  "scope": "/amircola-app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [
+    {
+      "src": "/amircola-app/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/amircola-app/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/amircola-app/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
